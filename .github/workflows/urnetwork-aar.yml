@@ -12,7 +12,7 @@ jobs:
 
       - name: Clone sibling modules
         run: |
-          for r in connect glog goidenticons; do
+          for r in connect glog goidenticons proxy quic-go gvisor userwireguard; do
             git clone --depth 1 https://github.com/urnetwork/$r.git $r
           done
 

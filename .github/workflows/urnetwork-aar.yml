@@ -65,6 +65,8 @@ jobs:
               -e 's/\bgo\.(Seq|Universe|error)\b/urgo.\1/g' \
               -e 's#\bgo/(Seq|Universe|error)\b#urgo/\1#g' \
               -e 's/Java_go_/Java_urgo_/g'
+          sed -i -E 's/return "go"$/return "urgo"/' "$MOB/bind/genjava.go"
+          grep -q 'return "urgo"' "$MOB/bind/genjava.go"
           go mod edit -replace "golang.org/x/mobile=$MOB"
           (cd "$MOB" && go install ./cmd/gomobile ./cmd/gobind)
 

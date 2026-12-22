@@ -41,14 +41,55 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Install build tools
+        working-directory: sdk/build
+        run: |
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          make init_tools
+
+      # rename libgojni -> liburgojni and java package go -> urgo
+      - name: Isolate from libv2ray
+        working-directory: sdk/build
+        run: |
+          set -euo pipefail
+          MOB="$RUNNER_TEMP/mobile-ur"
+          go mod download golang.org/x/mobile
+          SRC="$(go list -m -f '{{.Dir}}' golang.org/x/mobile)"
+          cp -r "$SRC" "$MOB"
+          chmod -R u+w "$MOB"
+          grep -rlE 'gojni|package go;|go\.Seq|go/Seq|Java_go_|go/Universe|go/error' "$MOB/bind" "$MOB/cmd" |
+            xargs sed -i -E \
+              -e 's/gojni/urgojni/g' \
+              -e 's/package go;/package urgo;/g' \
+              -e 's/\bgo\.(Seq|Universe|error)\b/urgo.\1/g' \
+              -e 's#\bgo/(Seq|Universe|error)\b#urgo/\1#g' \
+              -e 's/Java_go_/Java_urgo_/g'
+          go mod edit -replace "golang.org/x/mobile=$MOB"
+          (cd "$MOB" && go install ./cmd/gomobile ./cmd/gobind)
+
       - name: Build AAR
         working-directory: sdk/build
         run: |
           export PATH="$(go env GOPATH)/bin:$PATH"
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          make init_tools build_android
+          make build_android
+
+      - name: Check no conflict
+        run: |
+          mkdir aarcheck
+          unzip -q sdk/build/android/URnetworkSdk.aar -d aarcheck
+          unzip -l aarcheck/classes.jar > list.txt
+          find aarcheck/jni -name '*.so'
+          if [ -n "$(find aarcheck/jni -name libgojni.so)" ] || grep -q ' go/' list.txt; then
+            echo "FAIL: still conflicts"; exit 1
+          fi
+          [ -n "$(find aarcheck/jni -name liburgojni.so)" ]
+          grep -q ' urgo/Seq.class' list.txt
+          echo OK
 
       - uses: actions/upload-artifact@v4
         with:
           name: urnetwork-sdk-android
           path: sdk/build/android
+          

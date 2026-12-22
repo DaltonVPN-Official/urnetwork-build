@@ -1,0 +1,48 @@
+name: URnetwork AAR
+on: workflow_dispatch
+
+jobs:
+  aar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: urnetwork/sdk
+          path: sdk
+
+      - name: Clone sibling modules
+        run: |
+          for r in connect glog goidenticons; do
+            git clone --depth 1 https://github.com/urnetwork/$r.git $r
+          done
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: sdk/build/go.mod
+          cache: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install gomobile
+        working-directory: sdk/build
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          gomobile init
+
+      - name: Build AAR
+        working-directory: sdk/build
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          make build_android
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: urnetwork-sdk-android
+          path: sdk/build/android

@@ -12,9 +12,24 @@ jobs:
 
       - name: Clone sibling modules
         run: |
-          for r in connect glog goidenticons proxy quic-go gvisor userwireguard; do
-            git clone --depth 1 https://github.com/urnetwork/$r.git $r
+          changed=1
+          while [ $changed = 1 ]; do
+            changed=0
+            for mod in $(find . -name go.mod); do
+              dir=$(dirname "$mod")
+              for p in $(grep -oE '=>[[:space:]]+\.\.?/[^[:space:]]+' "$mod" | awk '{print $2}'); do
+                t=$(realpath -m "$dir/$p")
+                rel=${t#"$GITHUB_WORKSPACE"/}
+                top=${rel%%/*}
+                if [ "$t" != "$rel" ] && [ ! -e "$top" ]; then
+                  if git clone --depth 1 "https://github.com/urnetwork/$top.git" "$top"; then
+                    changed=1
+                  fi
+                fi
+              done
+            done
           done
+          ls
 
       - uses: actions/setup-go@v5
         with:
